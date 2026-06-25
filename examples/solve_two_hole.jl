@@ -17,7 +17,7 @@ using HexCGSEM: ReferenceElement, QuadratureRule, TensorQuadrature, DofHandler,
                 assemble_stiffness, dof_coords, boundary_dofs, solve_dirichlet, solve_dirichlet_cg,
                 node_coords, gather!, nlocal
 using HexMeshes
-using HexMeshes: nv, npatches
+using HexMeshes: n_vertices, n_patches
 using SparseArrays: nnz
 using Printf
 
@@ -40,10 +40,10 @@ function solve_case(; mode, d, R1 = 1.0, R2 = 100.0, M = 4, p = 7, solver = :cho
     phase(mode === :separated ? "Well-separated holes (d = $d, :separated)" :
                                 "Close holes (d = $d, :touching)")
 
-    t_mesh = @elapsed mesh = make_two_hole_mesh(Float64, R1, R2, d, M;
+    t_mesh = @elapsed mesh = make_two_hole_disk_mesh(Float64, R1, R2, d, M;
                                                 M_h = 3, M_b = 3, M_i = 3, M_s = 4, mode = mode)
     info(@sprintf("mesh: %d patches, %d elements, %d vertices  (%.3f s)",
-                  npatches(mesh), mesh.Ne, nv(mesh), t_mesh))
+                  n_patches(mesh), mesh.Ne, n_vertices(mesh), t_mesh))
 
     refel = ReferenceElement(Float64, p)
     dof = DofHandler(mesh, p)

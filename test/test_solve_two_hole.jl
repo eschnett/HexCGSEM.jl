@@ -32,7 +32,7 @@ using Test
     uex(x) = log(hypot(x[1] - p1[1], x[2] - p1[2])) + log(hypot(x[1] - p2[1], x[2] - p2[2]))
     errs = Float64[]
     for p in (2, 4, 6)
-        mesh = make_two_hole_mesh(Float64, R1, R2, d, 4;
+        mesh = make_two_hole_disk_mesh(Float64, R1, R2, d, 4;
                                   M_h = 3, M_b = 3, M_i = 3, M_s = 4, mode = mode)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)

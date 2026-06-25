@@ -12,8 +12,8 @@
 #                             to far larger / higher-order meshes.
 
 using SparseArrays: SparseMatrixCSC
-using LinearAlgebra: LinearAlgebra, cholesky, Symmetric, Diagonal, diag, mul!, BLAS
-using HexMeshes: Mesh
+using LinearAlgebra: LinearAlgebra, cholesky, lu, Symmetric, Diagonal, diag, mul!, BLAS
+using HexMeshes: Mesh, is_conforming
 using Krylov: cg
 
 """
@@ -39,6 +39,31 @@ function solve_dirichlet(K::SparseMatrixCSC{T}, b::AbstractVector{T},
     rhs = b - K * uD
     Kff = K[free, free]
     uf = cholesky(Symmetric(Kff)) \ rhs[free]
+    u = copy(uD)
+    u[free] = uf
+    return u
+end
+
+"""
+    solve_dirichlet_lu(K, b, dirichlet::Dict{Int,T}, ndofs) → u::Vector{T}
+
+Like [`solve_dirichlet`](@ref) but for a GENERAL (possibly non-symmetric) sparse
+`K`: reduce to the free DOFs and factor `K_FF` with sparse LU (UMFPACK) via `\\`.
+Use this for the coupled XCTS Jacobian, whose cross-field blocks make it
+non-symmetric — `solve_dirichlet`'s `Symmetric`+Cholesky would silently solve the
+symmetrized system instead.
+"""
+function solve_dirichlet_lu(K::SparseMatrixCSC{T}, b::AbstractVector{T},
+                            dirichlet::Dict{Int, T}, ndofs::Integer) where {T}
+    uD = zeros(T, ndofs)
+    isdir = falses(ndofs)
+    for (d, v) in dirichlet
+        uD[d] = v
+        isdir[d] = true
+    end
+    free = findall(!, isdir)
+    rhs = b - K * uD
+    uf = lu(K[free, free]) \ rhs[free]
     u = copy(uD)
     u[free] = uf
     return u
@@ -89,21 +114,21 @@ struct SumFacElementOp{D, T}
     nq   :: Int
 end
 
-function _build_dense(mesh::Mesh{D}, tq::TensorQuadrature{D, T}) where {D, T}
+function _build_dense(mesh::Mesh{D}, tq::TensorQuadrature{D, T}, coef = nothing) where {D, T}
     Ne = mesh.Ne
     nl = tq.nl
     Ke = [Matrix{T}(undef, nl, nl) for _ in 1:Ne]
     _threaded_chunks(Ne) do lo, hi
         Kscr, tmp, cW = stiffness_scratch(tq)
         @inbounds for e in lo:hi
-            element_stiffness!(Kscr, tmp, cW, mesh, e, tq)
+            element_stiffness!(Kscr, tmp, cW, mesh, e, tq, coef)
             Ke[e] .= Kscr
         end
     end
     return DenseElementOp{T}(Ke)
 end
 
-function _build_sumfac(mesh::Mesh{D}, tq::TensorQuadrature{D, T}) where {D, T}
+function _build_sumfac(mesh::Mesh{D}, tq::TensorQuadrature{D, T}, coef = nothing) where {D, T}
     Ne = mesh.Ne
     nq = tq.nq
     sidx = _symidx(Val(D))
@@ -114,7 +139,7 @@ function _build_sumfac(mesh::Mesh{D}, tq::TensorQuadrature{D, T}) where {D, T}
             cW[i, j] = Vector{T}(undef, nq)
         end
         @inbounds for e in lo:hi
-            element_metric!(cW, mesh, e, tq)
+            element_metric!(cW, mesh, e, tq, coef)
             for j in 1:D, i in 1:j
                 copyto!(view(G, :, sidx[i, j], e), cW[i, j])
             end
@@ -178,11 +203,11 @@ choice for memory-bound high-order 3D). The element loop is multithreaded over
 function StiffnessOperator(dof::DofHandler{D}, mesh::Mesh{D}, tq::TensorQuadrature{D, T};
                            free::Vector{Int},
                            Krob::Union{Nothing, SparseMatrixCSC{T, Int}} = nothing,
-                           backend::Symbol = :dense) where {D, T}
+                           backend::Symbol = :dense, coef = nothing) where {D, T}
     eop = if backend === :sumfac
-        _build_sumfac(mesh, tq)
+        _build_sumfac(mesh, tq, coef)
     elseif backend === :dense
-        _build_dense(mesh, tq)
+        _build_dense(mesh, tq, coef)
     else
         throw(ArgumentError("backend must be :dense or :sumfac, got :$backend"))
     end
@@ -320,8 +345,11 @@ function solve_dirichlet_cg(dof::DofHandler{D}, mesh::Mesh{D}, tq::TensorQuadrat
                             Krob::Union{Nothing, SparseMatrixCSC{T, Int}} = nothing,
                             brob::Union{Nothing, AbstractVector{T}} = nothing,
                             atol::Real = 0.0, rtol::Real = 1.0e-10, itmax::Integer = 0,
-                            verbose::Bool = true, backend::Symbol = :dense) where {D, T}
+                            verbose::Bool = true, backend::Symbol = :dense,
+                            coef = nothing) where {D, T}
     ndofs = dof.ndofs
+    is_conforming(mesh) ||
+        throw(ArgumentError("non-conforming mesh: build_constraints(dof, mesh, refel) then solve_dirichlet_cg_mortar"))
     (isempty(dirichlet) && Krob === nothing) &&
         throw(ArgumentError("singular system (constant null space): provide Dirichlet DOFs or a Robin term"))
     uD = zeros(T, ndofs)
@@ -331,7 +359,7 @@ function solve_dirichlet_cg(dof::DofHandler{D}, mesh::Mesh{D}, tq::TensorQuadrat
         isdir[d] = true
     end
     free = findall(!, isdir)
-    op = StiffnessOperator(dof, mesh, tq; free = free, Krob = Krob, backend = backend)
+    op = StiffnessOperator(dof, mesh, tq; free = free, Krob = Krob, backend = backend, coef = coef)
 
     # Free-DOF RHS: (b + brob − (K+Krob)·uD)[free].
     KuD = Vector{T}(undef, ndofs)

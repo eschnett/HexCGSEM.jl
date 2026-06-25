@@ -52,12 +52,12 @@ end
 
 @testset "two_ball binary-excision Laplace, separated ($label)" for (label, mesh, somm) in (
     ("finite Dirichlet",
-     make_two_ball_mesh(Float64, 1.0, 100.0, 10.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2), false),
+     make_two_hole_ball_mesh(Float64, 1.0, 100.0, 10.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2), false),
     ("finite Sommerfeld",
-     make_two_ball_mesh(Float64, 1.0, 100.0, 10.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2,
+     make_two_hole_ball_mesh(Float64, 1.0, 100.0, 10.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2,
                         outer_bc = :sommerfeld), true),
     ("compactified",
-     make_two_ball_mesh(Float64, 1.0, Inf, 10.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2), false),
+     make_two_hole_ball_mesh(Float64, 1.0, Inf, 10.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2), false),
 )
     errs = [_two_ball_linf(mesh, p, 10.0; sommerfeld = somm) for p in (2, 3, 4)]
     _progress("two_ball separated $label  Linf = $(round.(errs; sigdigits = 3))")
@@ -68,7 +68,7 @@ end
 
 @testset "two_ball binary-excision Laplace, touching (finite Dirichlet)" begin
     # Close balls (d = 4 ⇒ hole cubes meet at x = 0): the 42-patch :touching mode.
-    mesh = make_two_ball_mesh(Float64, 1.0, 100.0, 4.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2,
+    mesh = make_two_hole_ball_mesh(Float64, 1.0, 100.0, 4.0, 2; M_h = 2, M_b = 2, M_i = 2, M_s = 2,
                               mode = :touching)
     errs = [_two_ball_linf(mesh, p, 4.0) for p in (2, 3, 4)]
     _progress("two_ball touching  Linf = $(round.(errs; sigdigits = 3))")

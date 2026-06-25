@@ -17,7 +17,7 @@ using HexCGSEM: ReferenceElement, QuadratureRule, TensorQuadrature, DofHandler,
                 assemble_stiffness, dof_coords, boundary_dofs, assemble_robin,
                 solve_dirichlet, solve_dirichlet_cg, gather!, nlocal
 using HexMeshes
-using HexMeshes: interpolate_field, nv, npatches
+using HexMeshes: interpolate_field, n_vertices, n_patches
 using SparseArrays: nnz
 using StaticArrays: SVector
 using Printf
@@ -44,11 +44,11 @@ function solve_case(; outer, R1 = 1.0, R2 = 100.0, d = 10.0, M = 2, p = 3,
 
     R2eff = outer === :compactified ? Inf : R2
     obc = outer === :sommerfeld ? :sommerfeld : :dirichlet
-    t_mesh = @elapsed mesh = make_two_ball_mesh(Float64, R1, R2eff, d, M;
+    t_mesh = @elapsed mesh = make_two_hole_ball_mesh(Float64, R1, R2eff, d, M;
                                                 L, A, R_mid,
                                                 M_h, M_b, M_i, M_s, outer_bc = obc, mode)
     info(@sprintf("mesh: %d patches, %d elements, %d vertices  (%.3f s)",
-                  npatches(mesh), mesh.Ne, nv(mesh), t_mesh))
+                  n_patches(mesh), mesh.Ne, n_vertices(mesh), t_mesh))
 
     refel = ReferenceElement(Float64, p)
     dof = DofHandler(mesh, p)

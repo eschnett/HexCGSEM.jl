@@ -46,8 +46,8 @@ _Ke(mesh, e, refel, q, ::Val{D}) where {D} =
     element_matrices(mesh, e, TensorQuadrature(refel, QuadratureRule(refel, q), Val(D)))[1]
 
 @testset "element ops (D=$D, $label)" for (D, label, meshof, affine) in (
-    (1, "line", () -> make_uniform_line(Float64, 4, 0.0, 1.0), true),
-    (2, "quad", () -> make_uniform_quad(Float64, 3, 3, 0.0, 1.0), true),
+    (1, "line", () -> make_uniform_line_mesh(Float64, 4, 0.0, 1.0), true),
+    (2, "quad", () -> make_uniform_quad_mesh(Float64, 3, 3, 0.0, 1.0), true),
     (2, "annulus", () -> make_annulus_mesh(Float64, 1.0, 2.0, 3), false),
 )
     mesh = meshof()

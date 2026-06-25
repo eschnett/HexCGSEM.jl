@@ -45,7 +45,7 @@ end
 @testset "assembly threading vs serial reference ($(Threads.nthreads()) threads)" begin
     @testset "$label (D=$D)" for (D, label, meshof) in (
         (2, "annulus", () -> make_annulus_mesh(Float64, 1.0, 2.0, 4)),
-        (3, "two_ball separated", () -> make_two_ball_mesh(Float64, 1.0, 100.0, 10.0, 2;
+        (3, "two_ball separated", () -> make_two_hole_ball_mesh(Float64, 1.0, 100.0, 10.0, 2;
                                                            M_h = 2, M_b = 2, M_i = 2, M_s = 2,
                                                            outer_bc = :dirichlet, mode = :separated)),
     )

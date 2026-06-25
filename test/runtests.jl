@@ -31,4 +31,6 @@ _progress(msg) = (printstyled(stderr, "  • ", msg, "\n"; color = :cyan); flush
     include("test_solve_two_hole.jl")
     _section("test_solve_two_ball.jl")
     include("test_solve_two_ball.jl")
+    _section("test_mortar.jl")
+    include("test_mortar.jl")
 end

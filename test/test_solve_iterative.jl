@@ -21,7 +21,7 @@ _maxerr(u, uex, Xg) = maximum(abs(u[g] - uex(Xg[g])) for g in eachindex(u))
 @testset "matrix-free operator matches assembled K ($(Threads.nthreads()) threads)" begin
     @testset "$label (D=$D)" for (D, label, meshof) in (
         (2, "annulus", () -> make_annulus_mesh(Float64, 1.0, 2.0, 4)),
-        (3, "two_ball separated", () -> make_two_ball_mesh(Float64, 1.0, 100.0, 10.0, 2;
+        (3, "two_ball separated", () -> make_two_hole_ball_mesh(Float64, 1.0, 100.0, 10.0, 2;
                                                            M_h = 2, M_b = 2, M_i = 2, M_s = 2,
                                                            outer_bc = :dirichlet, mode = :separated)),
     )
@@ -66,7 +66,7 @@ end
     M = 4
     errs = Float64[]
     for p in (2, 4, 6, 8)
-        mesh = make_uniform_line(Float64, M, 0.0, 1.0)
+        mesh = make_uniform_line_mesh(Float64, M, 0.0, 1.0)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)
         tq = TensorQuadrature(refel, QuadratureRule(refel, 2p), Val(1))
@@ -136,7 +136,7 @@ end
     uex3(x) = 1 / hypot(x[1] - 5.0, x[2], x[3]) + 1 / hypot(x[1] + 5.0, x[2], x[3])
     cases = (
         (2, "annulus", make_annulus_mesh(Float64, 1.0, 2.0, 2; outer_bc = :dirichlet, inner_bc = :dirichlet), 5, uex2),
-        (3, "two_ball", make_two_ball_mesh(Float64, 1.0, 100.0, 10.0, 2;
+        (3, "two_ball", make_two_hole_ball_mesh(Float64, 1.0, 100.0, 10.0, 2;
                                            M_h = 2, M_b = 2, M_i = 2, M_s = 2,
                                            outer_bc = :dirichlet, mode = :separated), 3, uex3),
     )
@@ -158,7 +158,7 @@ end
 end
 
 @testset "singular system without Dirichlet or Robin is rejected" begin
-    mesh = make_uniform_line(Float64, 4, 0.0, 1.0)
+    mesh = make_uniform_line_mesh(Float64, 4, 0.0, 1.0)
     refel = ReferenceElement(Float64, 3)
     dof = DofHandler(mesh, 3)
     tq = TensorQuadrature(refel, QuadratureRule(refel, 6), Val(1))

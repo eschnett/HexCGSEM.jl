@@ -12,7 +12,7 @@ SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [compat]
-HexMeshes = "1.5"
+HexMeshes = "2.2"
 Krylov = "0.10"
 LinearAlgebra = "1.10"
 PolynomialBases = "0.4.25"

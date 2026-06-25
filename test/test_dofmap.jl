@@ -55,8 +55,8 @@ function _continuity(l2g, X, nd_total; tol = 1.0e-9)
 end
 
 @testset "DOF handler (D=$D, $label)" for (D, label, meshof) in (
-    (1, "uniform line", () -> make_uniform_line(Float64, 4, 0.0, 1.0)),
-    (2, "uniform quad", () -> make_uniform_quad(Float64, 3, 3, 0.0, 1.0)),
+    (1, "uniform line", () -> make_uniform_line_mesh(Float64, 4, 0.0, 1.0)),
+    (2, "uniform quad", () -> make_uniform_quad_mesh(Float64, 3, 3, 0.0, 1.0)),
     (2, "annulus", () -> make_annulus_mesh(Float64, 1.0, 2.0, 3)),
 )
     mesh = meshof()
@@ -141,7 +141,7 @@ end
 # full D₄ face-orientation variety, so this is where the canonical face frame
 # becomes load-bearing.
 @testset "DOF handler 3D (radial shell)" begin
-    mesh = make_radial_shell_mesh(Float64, 1.0, 2.0, 2)
+    mesh = make_shell_mesh(Float64, 1.0, 2.0, 2)
     @testset "p=$p" for p in (2, 3, 4)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)

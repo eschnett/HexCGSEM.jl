@@ -17,7 +17,7 @@ using Test
     uex(x) = 1 / sqrt(x[1]^2 + x[2]^2 + x[3]^2)
     errs = Float64[]
     for p in (2, 4, 6)
-        mesh = make_radial_shell_mesh(Float64, R1, R2, 2; outer_bc = :sommerfeld, inner_bc = :dirichlet)
+        mesh = make_shell_mesh(Float64, R1, R2, 2; outer_bc = :sommerfeld, inner_bc = :dirichlet)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)
         qr = QuadratureRule(refel, 2p)
@@ -39,7 +39,7 @@ end
     uex(x) = x[3] / (x[1]^2 + x[2]^2 + x[3]^2)^1.5
     errs = Float64[]
     for p in (2, 4, 6)
-        mesh = make_radial_shell_mesh(Float64, R1, R2, 2; outer_bc = :dirichlet, inner_bc = :dirichlet)
+        mesh = make_shell_mesh(Float64, R1, R2, 2; outer_bc = :dirichlet, inner_bc = :dirichlet)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)
         tq = TensorQuadrature(refel, QuadratureRule(refel, 2p), Val(3))

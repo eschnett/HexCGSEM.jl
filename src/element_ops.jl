@@ -114,28 +114,32 @@ function TensorQuadrature(refel::ReferenceElement{T}, qr::QuadratureRule{T}, ::V
 end
 
 """
-    element_matrices(mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}) → (Ke, Me)
+    element_matrices(mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}, coef = nothing) → (Ke, Me)
 
 Over-integrated local stiffness `Ke` and mass `Me` (`nl × nl`, dense, symmetric)
-for element `e`, using the analytic element Jacobian at each Gauss point.
+for element `e`, using the analytic element Jacobian at each Gauss point. `coef`
+is the optional variable-coefficient callable for the stiffness metric (see
+[`element_metric!`](@ref)); it does not affect the mass matrix.
 """
-function element_matrices(mesh::Mesh{D}, e::Integer, tq::TensorQuadrature{D, T}) where {D, T}
+function element_matrices(mesh::Mesh{D}, e::Integer, tq::TensorQuadrature{D, T},
+                          coef = nothing) where {D, T}
     nl = tq.nl
     nq = tq.nq
-    # Per-Gauss-point weighted metric components cW[i,j][q] = w_q · |det J| · (J⁻¹J⁻ᵀ)_{ij}
-    # and mass weight md[q] = w_q · |det J|. Stiffness then assembles as a sum of
-    # D² gemms (no per-point scalar loop), `Ke = Σ_{ij} Bᵢᵀ (cW_{ij} ⊙ Bⱼ)`,
-    # which is BLAS-bound for Float64; `Me = Vᵀ (md ⊙ V)`.
+    # Per-Gauss-point weighted metric components cW[i,j][q] = w_q · |det J| · (J⁻¹ A J⁻ᵀ)_{ij}
+    # (A = coef(x), or the identity when `coef === nothing`) and mass weight
+    # md[q] = w_q · |det J|. Stiffness then assembles as a sum of D² gemms (no
+    # per-point scalar loop), `Ke = Σ_{ij} Bᵢᵀ (cW_{ij} ⊙ Bⱼ)`, which is BLAS-bound
+    # for Float64; `Me = Vᵀ (md ⊙ V)`.
     md = Vector{T}(undef, nq)
     cW = Matrix{Vector{T}}(undef, D, D)
     for i in 1:D, j in 1:D
         cW[i, j] = Vector{T}(undef, nq)
     end
     @inbounds for qf in 1:nq
-        _, J = element_point_and_jac(mesh, e, tq.ξ[qf])
+        x, J = element_point_and_jac(mesh, e, tq.ξ[qf])
         dJ = abs(det(J))
         Ji = inv(J)
-        W = dJ * (Ji * transpose(Ji))
+        W = coef === nothing ? dJ * (Ji * transpose(Ji)) : dJ * (Ji * coef(x) * transpose(Ji))
         w = tq.wref[qf]
         md[qf] = w * dJ
         for j in 1:D, i in 1:D
@@ -175,19 +179,27 @@ function stiffness_scratch(tq::TensorQuadrature{D, T}) where {D, T}
 end
 
 """
-    element_metric!(cW, mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}) → cW
+    element_metric!(cW, mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}, coef = nothing) → cW
 
-Fill the weighted contravariant metric `cW[i,j][q] = w_q · |det J| · (J⁻¹J⁻ᵀ)_{ij}`
-at the Gauss points of element `e` (the geometric factor common to the stiffness
-weak form). `cW` is a `D×D` matrix of length-`nq` vectors (see
-[`stiffness_scratch`](@ref)); it is symmetric in `(i,j)`.
+Fill the weighted contravariant metric `cW[i,j][q]` at the Gauss points of element
+`e` (the geometric factor common to the stiffness weak form). `cW` is a `D×D`
+matrix of length-`nq` vectors (see [`stiffness_scratch`](@ref)); it is symmetric
+in `(i,j)`.
+
+* `coef === nothing` (default) → the identity-coefficient Laplacian metric
+  `cW[i,j][q] = w_q · |det J| · (J⁻¹ J⁻ᵀ)_{ij}`.
+* `coef` a callable `x::SVector{D,T} -> A::SMatrix{D,D,T}` (SYMMETRIC) → the
+  variable-coefficient metric `cW[i,j][q] = w_q · |det J| · (J⁻¹ A(x_q) J⁻ᵀ)_{ij}`,
+  for the weak form `∫ A^{kl}(x) ∂_k u ∂_l v`. `A` must be symmetric so the packed
+  symmetric storage (and the matrix-free sum-factorization path) stay valid.
 """
-function element_metric!(cW, mesh::Mesh{D}, e::Integer, tq::TensorQuadrature{D, T}) where {D, T}
+function element_metric!(cW, mesh::Mesh{D}, e::Integer, tq::TensorQuadrature{D, T},
+                         coef = nothing) where {D, T}
     @inbounds for qf in 1:tq.nq
-        _, J = element_point_and_jac(mesh, e, tq.ξ[qf])
+        x, J = element_point_and_jac(mesh, e, tq.ξ[qf])
         dJ = abs(det(J))
         Ji = inv(J)
-        W = dJ * (Ji * transpose(Ji))
+        W = coef === nothing ? dJ * (Ji * transpose(Ji)) : dJ * (Ji * coef(x) * transpose(Ji))
         w = tq.wref[qf]
         for j in 1:D, i in 1:D
             cW[i, j][qf] = w * W[i, j]
@@ -197,15 +209,16 @@ function element_metric!(cW, mesh::Mesh{D}, e::Integer, tq::TensorQuadrature{D, 
 end
 
 """
-    element_stiffness!(Ke, tmp, cW, mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}) → Ke
+    element_stiffness!(Ke, tmp, cW, mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}, coef = nothing) → Ke
 
 Stiffness-only variant of [`element_matrices`](@ref): compute just `Ke` into the
 caller-provided buffers (see [`stiffness_scratch`](@ref)), skipping the mass
-matrix. Allocation-free, so it can be called in a tight (threaded) loop.
+matrix. Allocation-free, so it can be called in a tight (threaded) loop. `coef` is
+the optional variable-coefficient callable forwarded to [`element_metric!`](@ref).
 """
 function element_stiffness!(Ke, tmp, cW, mesh::Mesh{D}, e::Integer,
-                            tq::TensorQuadrature{D, T}) where {D, T}
-    element_metric!(cW, mesh, e, tq)
+                            tq::TensorQuadrature{D, T}, coef = nothing) where {D, T}
+    element_metric!(cW, mesh, e, tq, coef)
     fill!(Ke, zero(T))
     @inbounds for i in 1:D, j in 1:D
         tmp .= cW[i, j] .* tq.B[j]
@@ -246,6 +259,58 @@ function element_mass!(Me, tmp, md, mesh::Mesh{D}, e::Integer,
     tmp .= md .* tq.V
     mul!(Me, transpose(tq.V), tmp, one(T), one(T))
     return Me
+end
+
+"""
+    solution_at_gauss!(uq, ul, tq::TensorQuadrature{D, T}) → uq
+
+Evaluate a nodal field at the Gauss (over-integration) points of every element.
+Given per-element local-node values `ul` (`nl × Ne`, e.g. from [`gather!`](@ref)),
+fill `uq` (`nq × Ne`) with `uq[q, e] = Σ_a V[q,a] ul[a,e]` through the basis VALUE
+table `tq.V` (a single gemm). Used to evaluate the current Newton iterate at the
+quadrature points of the nonlinear residual/Jacobian.
+"""
+function solution_at_gauss!(uq::AbstractMatrix{T}, ul::AbstractMatrix{T},
+                            tq::TensorQuadrature{D, T}) where {D, T}
+    mul!(uq, tq.V, ul)
+    return uq
+end
+
+"""
+    reaction_scratch(tq::TensorQuadrature{D, T}) → (Re, tmp, rd)
+
+Allocate the reusable buffers for [`element_reaction!`](@ref): the output matrix
+`Re` (`nl × nl`), the gemm scratch `tmp` (`nq × nl`), and the weight buffer `rd`
+(length `nq`). Same shapes as [`mass_scratch`](@ref); allocate once per
+thread/chunk and reuse.
+"""
+function reaction_scratch(tq::TensorQuadrature{D, T}) where {D, T}
+    Re = Matrix{T}(undef, tq.nl, tq.nl)
+    tmp = Matrix{T}(undef, tq.nq, tq.nl)
+    rd = Vector{T}(undef, tq.nq)
+    return Re, tmp, rd
+end
+
+"""
+    element_reaction!(Re, tmp, rd, mesh::Mesh{D}, e, tq::TensorQuadrature{D, T}, c) → Re
+
+Over-integrated local reaction (weighted-mass) matrix
+`Re[a,b] = ∫ c(x) φ_a φ_b dx = Σ_q w_q |det J|(ξ_q) c(x_q) V[q,a] V[q,b]`, for the
+variable-coefficient callable `c(x::SVector{D,T}) -> T`. Allocation-free into the
+caller-provided buffers (see [`reaction_scratch`](@ref)); mirrors
+[`element_mass!`](@ref) with the extra per-point weight `c(x_q)`.
+"""
+function element_reaction!(Re, tmp, rd, mesh::Mesh{D}, e::Integer,
+                           tq::TensorQuadrature{D, T}, c) where {D, T}
+    nq = tq.nq
+    @inbounds for qf in 1:nq
+        x, J = element_point_and_jac(mesh, e, tq.ξ[qf])
+        rd[qf] = tq.wref[qf] * abs(det(J)) * c(x)
+    end
+    fill!(Re, zero(T))
+    tmp .= rd .* tq.V
+    mul!(Re, transpose(tq.V), tmp, one(T), one(T))
+    return Re
 end
 
 # ------------------------------------------------------------------------------

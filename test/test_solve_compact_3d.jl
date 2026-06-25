@@ -23,7 +23,7 @@ using Test
     errs = Float64[]
     for p in (2, 4, 6)
         # inner sphere → tag 2 (Dirichlet u = 1/R1); i⁰ face → tag 1 (Dirichlet u = 0).
-        mesh = make_compactified_shell_mesh(Float64, R1, 2; M_r = 2, inner_bc = :dirichlet)
+        mesh = make_shell_mesh(Float64, R1, Inf, 2; M_r = 2, inner_bc = :dirichlet)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)
         tq = TensorQuadrature(refel, QuadratureRule(refel, 2p), Val(3))

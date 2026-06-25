@@ -41,14 +41,19 @@ include("element_ops.jl")
 include("geometry.jl")
 include("assembly.jl")
 include("boundary.jl")
+include("mortar_ops.jl")
 include("solve.jl")
+include("mortar_solve.jl")
 
 export ReferenceElement, QuadratureRule, default_tol
 export DofHandler, gather!, scatter_add!, ndofs, nlocal
-export TensorQuadrature, element_matrices
+export TensorQuadrature, element_matrices, solution_at_gauss!
 export node_coords, dof_coords
 export assemble_stiffness, assemble_mass, assemble_load
-export boundary_dofs, assemble_robin, solve_dirichlet
+export assemble_reaction, assemble_nonlinear_load, assemble_nonlinear_reaction
+export gauss_weights, gauss_jacobian_inv, precompute_gauss, assemble_load_cached, assemble_reaction_cached
+export boundary_dofs, assemble_robin, solve_dirichlet, solve_dirichlet_lu
+export build_constraints, solve_dirichlet_mortar, solve_dirichlet_cg_mortar
 export StiffnessOperator, stiffness_diagonal, solve_dirichlet_cg
 
 end # module HexCGSEM

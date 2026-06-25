@@ -19,7 +19,7 @@ using HexCGSEM: ReferenceElement, QuadratureRule, TensorQuadrature, DofHandler,
                 assemble_stiffness, dof_coords, boundary_dofs, assemble_robin,
                 solve_dirichlet, gather!, nlocal
 using HexMeshes
-using HexMeshes: interpolate_field, nv
+using HexMeshes: interpolate_field, n_vertices
 using SparseArrays: nnz
 using StaticArrays: SVector
 using Printf
@@ -39,9 +39,9 @@ function solve_case(; compactified::Bool, R1, R2, M, M_r, p)
                           "Finite shell — outer Robin fall-off ∂ₙu + u/R2 = 0")
 
     t_mesh = @elapsed mesh = compactified ?
-        make_compactified_shell_mesh(Float64, R1, M; M_r = M_r, inner_bc = :dirichlet) :
-        make_radial_shell_mesh(Float64, R1, R2, M; M_r = M_r, outer_bc = :sommerfeld, inner_bc = :dirichlet)
-    info(@sprintf("mesh: %d elements, %d vertices  (%.3f s)", mesh.Ne, nv(mesh), t_mesh))
+        make_shell_mesh(Float64, R1, Inf, M; M_r = M_r, inner_bc = :dirichlet) :
+        make_shell_mesh(Float64, R1, R2, M; M_r = M_r, outer_bc = :sommerfeld, inner_bc = :dirichlet)
+    info(@sprintf("mesh: %d elements, %d vertices  (%.3f s)", mesh.Ne, n_vertices(mesh), t_mesh))
 
     refel = ReferenceElement(Float64, p)
     dof = DofHandler(mesh, p)
