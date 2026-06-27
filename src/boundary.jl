@@ -131,3 +131,154 @@ function assemble_robin(dof::DofHandler{D}, mesh::Mesh{D}, refel::ReferenceEleme
     end
     return sparse(Ii, Jj, Vv, dof.ndofs, dof.ndofs), brob
 end
+
+# ---- Nonlinear (Robin-type) surface integrals for natural boundary conditions ----
+#
+# A nonlinear boundary condition (e.g. the XCTS apparent-horizon condition on ψ)
+# contributes a surface integral `∮ g(coef, u) v dS` to the residual and
+# `∮ dg(coef, u) φᵢ φⱼ dS` to the Jacobian, where `coef` is an iterate-independent
+# per-quadrature-point coefficient (geometry + free data) and `u` is the current
+# iterate interpolated to the face quadrature point. The geometry (surface
+# measure, basis values, global DOFs, domain-outward normal, and `coef`) is
+# precomputed ONCE into a `BoundaryQuadCache`; each Newton step then does only
+# cheap pointwise arithmetic — the same caching split as `precompute_gauss` /
+# `assemble_load_cached` for the volume term.
+
+"""
+    BoundaryQuadCache{C,T}
+
+Precomputed per-face-quadrature-point data for nonlinear surface integrals over
+tagged boundary faces. For each quadrature point on a face with `bdry ∈ tags` it
+stores the global DOFs of the face nodes (`gdofs`), the face basis values there
+(`Vf`), the geometric weight `fac = |ds|·w_q` (surface measure × tangential
+quadrature weight), and a user coefficient `coef = coef_fn(x, n̂)` (with `n̂` the
+domain-outward Euclidean unit normal). Build with [`boundary_quad_cache`](@ref);
+reuse every Newton step via [`assemble_boundary_load`](@ref) /
+[`assemble_boundary_reaction`](@ref).
+"""
+struct BoundaryQuadCache{C, T}
+    ndofs :: Int
+    gdofs :: Vector{Vector{Int}}
+    Vf    :: Vector{Vector{T}}
+    fac   :: Vector{T}
+    coef  :: Vector{C}
+end
+
+"""
+    boundary_quad_cache(dof, mesh, refel, qr, coef_fn; tags) → BoundaryQuadCache
+
+Iterate the boundary faces with `bdry ∈ tags` and, at each (over-integrated) face
+quadrature point, evaluate `coef_fn(x::SVector{D,T}, n̂::SVector{D,T}) -> C`, where
+`x` is the physical point and `n̂` the domain-outward Euclidean unit normal (built
+from the `J⁻¹` row of the face's orthogonal reference axis, signed by face side).
+The surface-measure and basis tables mirror [`assemble_robin`](@ref); `coef_fn`
+must be pure. Returns a [`BoundaryQuadCache`](@ref).
+"""
+function boundary_quad_cache(dof::DofHandler{D}, mesh::Mesh{D}, refel::ReferenceElement{T},
+                             qr::QuadratureRule{T}, coef_fn; tags) where {D, T}
+    n = refel.p + 1
+    Iv = qr.I
+    gn = qr.nodes
+    gw = qr.weights
+    nq1 = qr.q + 1
+    l2g = dof.local2global
+    tables = ntuple(fc -> _face_node_table(Val(D), n, fc), Val(2D))
+    tqdims = ntuple(_ -> nq1, Val(D - 1))
+
+    gdofs = Vector{Vector{Int}}()
+    Vfs = Vector{Vector{T}}()
+    facs = T[]
+    coefs_any = Any[]
+
+    @inbounds for e in 1:mesh.Ne, fc in 1:(2D)
+        mesh.conn.neighbour[fc, e] == 0 || continue
+        (tags === nothing || mesh.conn.bdry[fc, e] in tags) || continue
+        ax, _, taxes, flats, tans = tables[fc]
+        sξ = isodd(fc) ? zero(T) : one(T)
+        nsign = isodd(fc) ? -one(T) : one(T)   # domain-outward sense along +ξ_ax
+        nfn = length(flats)
+        for cqt in CartesianIndices(tqdims)
+            ξ = SVector{D, T}(ntuple(d -> (d == ax ? sξ : gn[cqt[d < ax ? d : d - 1]]), Val(D)))
+            x, J = element_point_and_jac(mesh, e, ξ)
+            Ji = inv(J)
+            nd = nsign * SVector{D, T}(ntuple(k -> Ji[ax, k], Val(D)))   # ∝ ∇ₓ ξ_ax (outward)
+            n̂ = nd / norm(nd)
+            wqf = one(T)
+            for k in 1:(D - 1)
+                wqf *= gw[cqt[k]]
+            end
+            fac = _surface_measure(J, taxes) * wqf
+            Vf = Vector{T}(undef, nfn)
+            for i in 1:nfn
+                v = one(T)
+                for k in 1:(D - 1)
+                    v *= Iv[cqt[k], tans[i][k]]
+                end
+                Vf[i] = v
+            end
+            gd = Int[l2g[flats[i], e] for i in 1:nfn]
+            push!(gdofs, gd)
+            push!(Vfs, Vf)
+            push!(facs, fac)
+            push!(coefs_any, coef_fn(x, n̂))
+        end
+    end
+    coefs = identity.(coefs_any)   # narrow the element type
+    C = eltype(coefs)
+    return BoundaryQuadCache{C, T}(dof.ndofs, gdofs, Vfs, facs, coefs)
+end
+
+"""
+    assemble_boundary_load(cache::BoundaryQuadCache, u, g) → Vector{T}
+
+Surface load `b[i] = ∮ g(coef, u_q) φ_i dS` over the cached faces, with `u_q` the
+iterate interpolated to each face quadrature point and `g(coef, u::T) -> T`. This
+is the residual contribution of a nonlinear (natural / Robin) boundary condition.
+"""
+function assemble_boundary_load(cache::BoundaryQuadCache{C, T}, u::AbstractVector{T}, g) where {C, T}
+    b = zeros(T, cache.ndofs)
+    @inbounds for q in eachindex(cache.fac)
+        gd = cache.gdofs[q]
+        Vf = cache.Vf[q]
+        uq = zero(T)
+        for i in eachindex(gd)
+            uq += Vf[i] * u[gd[i]]
+        end
+        val = cache.fac[q] * g(cache.coef[q], uq)
+        for i in eachindex(gd)
+            b[gd[i]] += val * Vf[i]
+        end
+    end
+    return b
+end
+
+"""
+    assemble_boundary_reaction(cache::BoundaryQuadCache, u, dg) → SparseMatrixCSC{T,Int}
+
+Surface reaction `R[i,j] = ∮ dg(coef, u_q) φ_i φ_j dS` (the Jacobian of
+[`assemble_boundary_load`](@ref) for `dg = ∂g/∂u`), assembled from the same cache.
+"""
+function assemble_boundary_reaction(cache::BoundaryQuadCache{C, T}, u::AbstractVector{T}, dg) where {C, T}
+    Ii = Int[]
+    Jj = Int[]
+    Vv = T[]
+    @inbounds for q in eachindex(cache.fac)
+        gd = cache.gdofs[q]
+        Vf = cache.Vf[q]
+        uq = zero(T)
+        for i in eachindex(gd)
+            uq += Vf[i] * u[gd[i]]
+        end
+        dval = cache.fac[q] * dg(cache.coef[q], uq)
+        for i in eachindex(gd)
+            gi = gd[i]
+            vi = Vf[i]
+            for j in eachindex(gd)
+                push!(Ii, gi)
+                push!(Jj, gd[j])
+                push!(Vv, dval * vi * Vf[j])
+            end
+        end
+    end
+    return sparse(Ii, Jj, Vv, cache.ndofs, cache.ndofs)
+end

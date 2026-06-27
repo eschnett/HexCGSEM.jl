@@ -53,6 +53,7 @@ export assemble_stiffness, assemble_mass, assemble_load
 export assemble_reaction, assemble_nonlinear_load, assemble_nonlinear_reaction
 export gauss_weights, gauss_jacobian_inv, precompute_gauss, assemble_load_cached, assemble_reaction_cached
 export boundary_dofs, assemble_robin, solve_dirichlet, solve_dirichlet_lu
+export BoundaryQuadCache, boundary_quad_cache, assemble_boundary_load, assemble_boundary_reaction
 export build_constraints, solve_dirichlet_mortar, solve_dirichlet_cg_mortar
 export StiffnessOperator, stiffness_diagonal, solve_dirichlet_cg
 

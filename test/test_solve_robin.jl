@@ -6,7 +6,8 @@
 
 using HexCGSEM
 using HexCGSEM: ReferenceElement, QuadratureRule, TensorQuadrature, DofHandler,
-                assemble_stiffness, dof_coords, boundary_dofs, assemble_robin, solve_dirichlet
+                assemble_stiffness, dof_coords, boundary_dofs, assemble_robin, solve_dirichlet,
+                boundary_quad_cache, assemble_boundary_load, assemble_boundary_reaction
 using HexMeshes
 using Test
 
@@ -37,4 +38,28 @@ using Test
     end
     @test errs[end] < 1.0e-9
     @test errs[end] < errs[1] / 100
+end
+
+# The nonlinear-boundary machinery (`BoundaryQuadCache` + `assemble_boundary_*`)
+# must reproduce the linear `assemble_robin` when the kernels are coefficient-only
+# (ψ-independent): with coef ≡ a₀, the reaction `∮ a₀ φᵢφⱼ` and load `∮ a₀ φᵢ` are
+# exactly the `Krob`, `brob` of a Robin condition with constant `a = g = a₀`.
+@testset "nonlinear-boundary assembly matches assemble_robin (constant coef)" begin
+    a0 = 0.7
+    R1, R2 = 1.0, 2.0
+    for p in (3, 6)
+        mesh = make_annulus_mesh(Float64, R1, R2, 4; outer_bc = :sommerfeld, inner_bc = :dirichlet)
+        refel = ReferenceElement(Float64, p)
+        dof = DofHandler(mesh, p)
+        qr = QuadratureRule(refel, 2p)
+        Krob, brob = assemble_robin(dof, mesh, refel, qr; tags = (Int8(7),),
+                                    a = x -> a0, g = x -> a0)
+        cache = boundary_quad_cache(dof, mesh, refel, qr, (x, n̂) -> a0; tags = (Int8(7),))
+        u = zeros(dof.ndofs)                       # kernels ignore u
+        Kgen = assemble_boundary_reaction(cache, u, (c, ψ) -> c)
+        bgen = assemble_boundary_load(cache, u, (c, ψ) -> c)
+        @test maximum(abs, Matrix(Kgen - Krob)) < 1e-12
+        @test maximum(abs, bgen - brob) < 1e-12
+    end
+    _progress("nonlinear-boundary == assemble_robin (constant coef)")
 end
