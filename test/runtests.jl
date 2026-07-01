@@ -35,4 +35,6 @@ _progress(msg) = (printstyled(stderr, "  • ", msg, "\n"; color = :cyan); flush
     include("test_mortar.jl")
     _section("test_mortar_3d.jl")
     include("test_mortar_3d.jl")
+    _section("test_spectral_indicator.jl")
+    include("test_spectral_indicator.jl")
 end

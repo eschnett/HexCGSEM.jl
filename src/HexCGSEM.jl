@@ -44,6 +44,7 @@ include("boundary.jl")
 include("mortar_ops.jl")
 include("solve.jl")
 include("mortar_solve.jl")
+include("spectral_indicator.jl")
 
 export ReferenceElement, QuadratureRule, default_tol
 export DofHandler, gather!, scatter_add!, ndofs, nlocal
@@ -56,5 +57,6 @@ export boundary_dofs, assemble_robin, solve_dirichlet, solve_dirichlet_lu
 export BoundaryQuadCache, boundary_quad_cache, assemble_boundary_load, assemble_boundary_reaction
 export build_constraints, solve_dirichlet_mortar, solve_dirichlet_cg_mortar
 export StiffnessOperator, stiffness_diagonal, solve_dirichlet_cg
+export ModalDecay, spectral_indicator, element_modal_coeffs
 
 end # module HexCGSEM
