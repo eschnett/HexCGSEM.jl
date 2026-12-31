@@ -1,9 +1,8 @@
-# Generate the documentation from the repository root with the commands below.
-# (HexMeshes 2.x is not registered yet, so point `develop` at a checkout of it.)
+# Generate the documentation from the repository root with:
 #
 #     julia --project=docs -e '
 #         using Pkg
-#         Pkg.develop([PackageSpec(path="../HexMeshes"), PackageSpec(path=".")])
+#         Pkg.develop(PackageSpec(path="."))
 #         Pkg.instantiate()'
 #     julia --project=docs docs/make.jl
 

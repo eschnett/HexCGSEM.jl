@@ -53,12 +53,6 @@ jobs:
           version: ${{ matrix.version }}
           arch: ${{matrix.arch}}
       - uses: julia-actions/cache@v3
-      # HexMeshes 2.x is not registered yet; drop this step once it is
-      - name: Install HexMeshes from GitHub
-        shell: julia --color=yes --project=. {0}
-        run: |
-          using Pkg
-          Pkg.add(url = "https://github.com/eschnett/HexMeshes.jl")
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
       - uses: julia-actions/julia-processcoverage@v1
