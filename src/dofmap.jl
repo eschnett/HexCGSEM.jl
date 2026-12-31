@@ -26,7 +26,7 @@
 # The corner→ξ ordering used by `mesh.vertex_idx` is the Gmsh tensor-product
 # order, verified against `bilinear_shape`/`trilinear_shape`.
 
-using HexMeshes: Mesh, nv
+using HexMeshes: Mesh, n_vertices
 
 # Gmsh corner sign patterns: for each corner index `c`, the per-axis endpoint
 # (0 = low → local index 1, 1 = high → local index p+1). Verified empirically.
@@ -125,7 +125,7 @@ function DofHandler(mesh::Mesh{D}, p::Int; canonical_orientation::Bool = true) w
     dims = ntuple(_ -> n, Val(D))
     lin = LinearIndices(dims)
     nl = prod(dims)
-    Nv = nv(mesh)
+    Nv = n_vertices(mesh)
     csigns = _corner_signs(Val(D))
 
     local2global = zeros(Int, nl, Ne)

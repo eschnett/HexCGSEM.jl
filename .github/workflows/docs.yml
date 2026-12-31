@@ -13,7 +13,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - uses: julia-actions/setup-julia@v3
       with:
         version: '1.10'
@@ -21,7 +21,11 @@ jobs:
       run: |
         julia --project=docs/ -e '
           using Pkg
-          Pkg.develop(PackageSpec(path = pwd()))
+          Pkg.develop([
+              # HexMeshes 2.x is not registered yet; drop this entry once it is
+              PackageSpec(url = "https://github.com/eschnett/HexMeshes.jl"),
+              PackageSpec(path = pwd()),
+          ])
           Pkg.instantiate()
         '
     - name: Build and deploy

@@ -21,7 +21,7 @@ _maxerr(u, uex, Xg) = maximum(abs(u[g] - uex(Xg[g])) for g in eachindex(u))
     M = 4
     errs = Float64[]
     for p in (2, 4, 6, 8)
-        mesh = make_uniform_line(Float64, M, 0.0, 1.0)
+        mesh = make_uniform_line_mesh(Float64, M, 0.0, 1.0)
         refel = ReferenceElement(Float64, p)
         dof = DofHandler(mesh, p)
         tq = TensorQuadrature(refel, QuadratureRule(refel, 2p), Val(1))
