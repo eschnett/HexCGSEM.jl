@@ -26,6 +26,18 @@ function _dirichlet_to_indep(dirichlet::Dict{Int, T}, indep::Vector{Int}) where 
     return dir
 end
 
+# Sparse product `A * B`, evaluated in blocks of columns of `B` if the result has
+# more than `maxlen` (structural plus zero) entries. `SparseArrays` sizes its
+# buffers via `size(A, 1) * size(B, 2)`, which overflows a 32-bit `Int` for
+# more than about 46,000 DOFs. The default `maxlen` is 2^24 on 32-bit systems, and
+# too large to matter (2^56) on 64-bit systems.
+function _spmatmul(A::SparseMatrixCSC, B::SparseMatrixCSC; maxlen::Int = typemax(Int) >> 7)
+    n = size(B, 2)
+    blocksize = max(1, maxlen ÷ max(1, size(A, 1)))
+    n <= blocksize && return A * B
+    return hcat((A * B[:, j:min(j + blocksize - 1, n)] for j in 1:blocksize:n)...)
+end
+
 """
     solve_dirichlet_mortar(dof, mesh, tq, b, dirichlet, C, indep; Krob, brob) → u_full
 
@@ -46,7 +58,7 @@ function solve_dirichlet_mortar(dof::DofHandler{D}, mesh::Mesh{D}, tq::TensorQua
     brob === nothing || (bfull .+= brob)
     C === nothing && return solve_dirichlet(Kfull, bfull, dirichlet, dof.ndofs)
 
-    K = sparse(transpose(C) * Kfull * C)
+    K = _spmatmul(_spmatmul(sparse(transpose(C)), Kfull), C)
     bind = transpose(C) * bfull
     dir = _dirichlet_to_indep(dirichlet, indep)
     uind = solve_dirichlet(K, bind, dir, length(indep))
