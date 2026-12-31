@@ -14,6 +14,7 @@ using HexCGSEM: ReferenceElement, QuadratureRule, TensorQuadrature, DofHandler,
                 solve_dirichlet_mortar, solve_dirichlet_cg_mortar, solve_dirichlet_cg
 using HexMeshes
 using LinearAlgebra: norm
+using SparseArrays: SparseMatrixCSC, sparse
 using Test
 
 @isdefined(_progress) ||
@@ -141,4 +142,15 @@ end
     _progress("mortar two-hole excision p-conv  Linf = $(round.(errs; sigdigits = 3))")
     @test issorted(errs; rev = true)
     @test errs[end] < 1.0e-3
+end
+
+@testset "mortar: sparse product in column blocks" begin
+    # The block path is only taken on 32-bit systems by default; force it here.
+    A = sparse([1, 3, 2, 5, 4, 1], [1, 1, 2, 3, 4, 4], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 5, 4)
+    B = sparse([1, 2, 4, 3, 1, 4], [1, 2, 2, 5, 7, 7], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 4, 7)
+    for maxlen in (1, 5, 10, 15, 34, 35)
+        AB = HexCGSEM._spmatmul(A, B; maxlen)
+        @test AB isa SparseMatrixCSC{Float64, Int}
+        @test AB == A * B
+    end
 end
